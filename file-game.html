@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>File 8799</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background: #090d12;
+        color: #f8f5e8;
+        font-family: "Courier New", monospace;
+      }
+
+      .wrap {
+        width: min(100vw, 1040px);
+        padding: 14px;
+      }
+
+      .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      a,
+      button {
+        border: 3px solid #05070a;
+        background: #2c3944;
+        color: #f8f5e8;
+        box-shadow: 0 4px 0 #05070a;
+        font: 700 16px/1 "Courier New", monospace;
+        padding: 10px 12px;
+        text-decoration: none;
+      }
+
+      canvas {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        display: block;
+        border: 5px solid #05070a;
+        background: #101821;
+        image-rendering: pixelated;
+        box-shadow: 0 8px 0 #05070a;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="top">
+        <strong>FILE 8799: PLACEHOLDER GAME</strong>
+        <a href="index.html">Back</a>
+      </section>
+      <canvas id="fileGame" width="960" height="540" aria-label="File 8799 placeholder game"></canvas>
+    </main>
+
+    <script>
+      const canvas = document.querySelector("#fileGame");
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+
+      const keys = { left: false, right: false, up: false, down: false };
+      const player = { x: 90, y: 250, w: 28, h: 28 };
+      let score = 0;
+      let time = 45;
+      let won = false;
+      let lost = false;
+      let frame = 0;
+      let pianoCodeBuffer = "";
+
+      const files = Array.from({ length: 12 }, (_, i) => ({
+        x: 170 + (i % 4) * 170,
+        y: 105 + Math.floor(i / 4) * 125,
+        taken: false,
+      }));
+
+      const bugs = [
+        { x: 430, y: 130, vx: 2.2, min: 330, max: 620 },
+        { x: 760, y: 350, vx: -2.8, min: 580, max: 860 },
+        { x: 260, y: 390, vx: 2.5, min: 160, max: 430 },
+      ];
+
+      function px(x, y, w, h, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      }
+
+      function hit(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      }
+
+      function update() {
+        if (won || lost) return;
+        frame += 1;
+        time -= 1 / 60;
+        if (keys.left) player.x -= 4.8;
+        if (keys.right) player.x += 4.8;
+        if (keys.up) player.y -= 4.8;
+        if (keys.down) player.y += 4.8;
+        player.x = Math.max(20, Math.min(912, player.x));
+        player.y = Math.max(78, Math.min(480, player.y));
+
+        for (const file of files) {
+          if (!file.taken && hit(player, { x: file.x, y: file.y, w: 34, h: 42 })) {
+            file.taken = true;
+            score += 1;
+          }
+        }
+
+        for (const bug of bugs) {
+          bug.x += bug.vx;
+          if (bug.x < bug.min || bug.x > bug.max) bug.vx *= -1;
+          if (hit(player, { x: bug.x, y: bug.y, w: 34, h: 28 })) lost = true;
+        }
+
+        won = files.every((file) => file.taken);
+        if (time <= 0) lost = true;
+      }
+
+      function drawGrid() {
+        px(0, 0, 960, 540, "#101821");
+        for (let x = 0; x < 960; x += 32) px(x, 64, 2, 476, "#182638");
+        for (let y = 64; y < 540; y += 32) px(0, y, 960, 2, "#182638");
+        px(0, 0, 960, 64, "#1d2630");
+        px(0, 520, 960, 20, "#05070a");
+      }
+
+      function drawFile(file) {
+        if (file.taken) return;
+        px(file.x, file.y, 34, 42, "#f8f5e8");
+        px(file.x + 24, file.y, 10, 10, "#c7d6df");
+        px(file.x + 6, file.y + 16, 21, 5, "#78e7ff");
+        px(file.x + 6, file.y + 27, 16, 5, "#ff4fd8");
+      }
+
+      function drawBug(bug) {
+        px(bug.x, bug.y, 34, 28, "#ff4c2e");
+        px(bug.x + 7, bug.y + 7, 5, 5, "#07111f");
+        px(bug.x + 22, bug.y + 7, 5, 5, "#07111f");
+        px(bug.x - 5, bug.y + 18, 8, 4, "#ffd45a");
+        px(bug.x + 31, bug.y + 18, 8, 4, "#ffd45a");
+      }
+
+      function drawPlayer() {
+        const bob = Math.sin(frame * 0.16) * 2;
+        px(player.x, player.y + bob, player.w, player.h, "#78e7ff");
+        px(player.x + 7, player.y + 8 + bob, 5, 5, "#07111f");
+        px(player.x + 18, player.y + 8 + bob, 5, 5, "#07111f");
+        px(player.x + 8, player.y + 22 + bob, 13, 4, "#ffd45a");
+      }
+
+      function drawHud() {
+        ctx.textAlign = "left";
+        ctx.font = "22px Courier New";
+        ctx.fillStyle = "#f8f5e8";
+        ctx.fillText("COLLECT FILES", 24, 40);
+        ctx.fillStyle = "#ffd45a";
+        ctx.fillText(`${score} / ${files.length}`, 236, 40);
+        ctx.fillText(`${Math.max(0, Math.ceil(time))}s`, 842, 40);
+      }
+
+      function drawEnd() {
+        if (!won && !lost) return;
+        px(0, 0, 960, 540, "rgba(5, 7, 10, 0.72)");
+        ctx.textAlign = "center";
+        ctx.font = "54px Courier New";
+        ctx.fillStyle = won ? "#78e7ff" : "#ff4c2e";
+        ctx.fillText(won ? "FILE RESTORED" : "FILE CORRUPTED", 480, 250);
+        ctx.font = "22px Courier New";
+        ctx.fillStyle = "#f8f5e8";
+        ctx.fillText("Press R to restart or Back to return", 480, 298);
+      }
+
+      function draw() {
+        drawGrid();
+        for (const file of files) drawFile(file);
+        for (const bug of bugs) drawBug(bug);
+        drawPlayer();
+        drawHud();
+        drawEnd();
+      }
+
+      function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (/^[a-z]$/i.test(event.key)) {
+          pianoCodeBuffer = `${pianoCodeBuffer}${event.key.toUpperCase()}`.slice(-4);
+          if (pianoCodeBuffer === "GIAM") {
+            window.location.href = "piano-game.html";
+            return;
+          }
+        }
+        if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = true;
+        if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = true;
+        if (event.code === "ArrowUp" || event.code === "KeyW") keys.up = true;
+        if (event.code === "ArrowDown" || event.code === "KeyS") keys.down = true;
+        if (event.code === "KeyR") window.location.reload();
+      });
+
+      window.addEventListener("keyup", (event) => {
+        if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = false;
+        if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = false;
+        if (event.code === "ArrowUp" || event.code === "KeyW") keys.up = false;
+        if (event.code === "ArrowDown" || event.code === "KeyS") keys.down = false;
+      });
+
+      loop();
+    </script>
+  </body>
+</html>

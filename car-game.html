@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixel Car 3456</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f8f5e8;
+        --panel: #10213a;
+        --road: #151923;
+        --blue: #126fc1;
+        --cyan: #7efcff;
+        --gold: #ffd45a;
+        --danger: #f85f73;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background:
+          linear-gradient(180deg, rgba(18, 111, 193, 0.9), rgba(5, 26, 70, 0.98)),
+          repeating-linear-gradient(90deg, rgba(223, 254, 255, 0.05) 0 2px, transparent 2px 8px),
+          #082c5c;
+        color: var(--ink);
+        font-family: "Courier New", monospace;
+      }
+
+      .shell {
+        width: min(100vw, 1080px);
+        min-height: 100vh;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        gap: 12px;
+        padding: 14px;
+      }
+
+      .hud,
+      .controls {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .hud > div {
+        min-width: 130px;
+        padding: 9px 12px;
+        border: 3px solid #07111f;
+        background: var(--panel);
+        box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.24), 0 5px 0 #05080d;
+      }
+
+      .label {
+        display: block;
+        color: #9fd7ff;
+        font-size: 12px;
+        text-transform: uppercase;
+      }
+
+      strong {
+        color: var(--gold);
+        font-size: 21px;
+      }
+
+      canvas {
+        width: 100%;
+        max-height: calc(100vh - 142px);
+        aspect-ratio: 16 / 9;
+        justify-self: center;
+        border: 5px solid #07111f;
+        background: #0d4f93;
+        box-shadow: 0 10px 0 #05080d, 0 0 0 5px rgba(255, 255, 255, 0.06);
+        image-rendering: pixelated;
+      }
+
+      button {
+        min-width: 86px;
+        min-height: 46px;
+        border: 3px solid #07111f;
+        background: #2c3944;
+        color: var(--ink);
+        box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.25), 0 5px 0 #05080d;
+        font: 700 16px/1 "Courier New", monospace;
+        cursor: pointer;
+      }
+
+      button:active {
+        transform: translateY(4px);
+        box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25), 0 1px 0 #05080d;
+      }
+
+      #back {
+        color: var(--cyan);
+      }
+
+      #restart {
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hud" aria-label="Car game stats">
+        <div>
+          <span class="label">Score</span>
+          <strong id="score">0</strong>
+        </div>
+        <div>
+          <span class="label">Coins</span>
+          <strong id="coins">0</strong>
+        </div>
+        <div>
+          <span class="label">Speed</span>
+          <strong id="speed">1</strong>
+        </div>
+      </section>
+
+      <canvas id="game" width="960" height="540" aria-label="Pixel car game canvas"></canvas>
+
+      <section class="controls" aria-label="Car controls">
+        <button id="left" type="button">Left</button>
+        <button id="boost" type="button">Boost</button>
+        <button id="right" type="button">Right</button>
+        <button id="restart" type="button">Restart</button>
+        <button id="back" type="button">Back</button>
+      </section>
+    </main>
+
+    <script>
+      const canvas = document.querySelector("#game");
+      const ctx = canvas.getContext("2d");
+      const scoreText = document.querySelector("#score");
+      const coinsText = document.querySelector("#coins");
+      const speedText = document.querySelector("#speed");
+      const W = canvas.width;
+      const H = canvas.height;
+
+      ctx.imageSmoothingEnabled = false;
+
+      const keys = { left: false, right: false, boost: false };
+      const lanes = [302, 412, 522, 632];
+      let car;
+      let traffic;
+      let coins;
+      let particles;
+      let score;
+      let coinCount;
+      let roadOffset;
+      let spawnTimer;
+      let state;
+
+      function px(x, y, w, h, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      }
+
+      function poly(points, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(points[0][0]), Math.round(points[0][1]));
+        for (let i = 1; i < points.length; i += 1) ctx.lineTo(Math.round(points[i][0]), Math.round(points[i][1]));
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function reset() {
+        car = { lane: 1, x: lanes[1], y: 414, w: 46, h: 76, targetX: lanes[1], boost: 0 };
+        traffic = [];
+        coins = [];
+        particles = [];
+        score = 0;
+        coinCount = 0;
+        roadOffset = 0;
+        spawnTimer = 0;
+        state = "playing";
+        updateHud();
+      }
+
+      function rectsHit(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      }
+
+      function updateHud() {
+        scoreText.textContent = Math.floor(score);
+        coinsText.textContent = coinCount;
+        speedText.textContent = Math.floor(1 + score / 300);
+      }
+
+      function laneChange(dir) {
+        if (state !== "playing") return;
+        car.lane = Math.max(0, Math.min(lanes.length - 1, car.lane + dir));
+        car.targetX = lanes[car.lane];
+      }
+
+      function spawnRow() {
+        const blockedLane = Math.floor(Math.random() * lanes.length);
+        traffic.push({
+          x: lanes[blockedLane],
+          y: -90,
+          w: 46,
+          h: 72,
+          color: ["#f85f73", "#ffd45a", "#7efcff", "#9b52d9"][Math.floor(Math.random() * 4)],
+        });
+        const coinLane = (blockedLane + 1 + Math.floor(Math.random() * (lanes.length - 1))) % lanes.length;
+        coins.push({ x: lanes[coinLane] + 16, y: -32, w: 18, h: 18, taken: false });
+      }
+
+      function pop(x, y, color, amount) {
+        for (let i = 0; i < amount; i += 1) {
+          particles.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 8,
+            vy: (Math.random() - 0.5) * 8,
+            life: 28 + Math.random() * 20,
+            color,
+          });
+        }
+      }
+
+      function update() {
+        if (state !== "playing") return;
+        if (keys.left) laneChange(-1), (keys.left = false);
+        if (keys.right) laneChange(1), (keys.right = false);
+        const speed = 5.2 + Math.min(8, score / 260) + (keys.boost ? 3.2 : 0);
+        car.x += (car.targetX - car.x) * 0.22;
+        car.boost = keys.boost ? Math.min(1, car.boost + 0.08) : Math.max(0, car.boost - 0.08);
+        roadOffset += speed;
+        score += speed * 0.08;
+        spawnTimer -= speed;
+        if (spawnTimer <= 0) {
+          spawnRow();
+          spawnTimer = 118 + Math.random() * 52 - Math.min(34, score / 20);
+        }
+
+        const carBox = { x: car.x + 7, y: car.y + 8, w: car.w - 14, h: car.h - 12 };
+        for (const other of traffic) {
+          other.y += speed;
+          if (rectsHit(carBox, other)) {
+            state = "crashed";
+            pop(car.x + car.w / 2, car.y + car.h / 2, "#f85f73", 42);
+          }
+        }
+        for (const coin of coins) {
+          coin.y += speed;
+          if (!coin.taken && rectsHit(carBox, coin)) {
+            coin.taken = true;
+            coinCount += 1;
+            score += 50;
+            pop(coin.x, coin.y, "#ffd45a", 12);
+          }
+        }
+        traffic = traffic.filter((other) => other.y < H + 120);
+        coins = coins.filter((coin) => coin.y < H + 80 && !coin.taken);
+        for (const particle of particles) {
+          particle.life -= 1;
+          particle.x += particle.vx;
+          particle.y += particle.vy;
+          particle.vy += 0.12;
+        }
+        particles = particles.filter((particle) => particle.life > 0);
+        updateHud();
+      }
+
+      function drawCar(x, y, color, player = false) {
+        px(x - 2, y + 10, 50, 52, "rgba(2, 4, 7, 0.34)");
+        px(x + 3, y, 40, 70, color);
+        px(x + 9, y + 9, 28, 18, player ? "#dffeff" : "#07111f");
+        px(x + 7, y + 48, 32, 12, player ? "#ffd45a" : "#f8f5e8");
+        px(x - 4, y + 12, 9, 16, "#07111f");
+        px(x + 41, y + 12, 9, 16, "#07111f");
+        px(x - 4, y + 46, 9, 16, "#07111f");
+        px(x + 41, y + 46, 9, 16, "#07111f");
+        px(x + 8, y + 2, 8, 6, "#f8f5e8");
+        px(x + 28, y + 2, 8, 6, "#f8f5e8");
+        if (player) {
+          px(x + 10, y + 72, 9, 18 + car.boost * 12, "#7efcff");
+          px(x + 27, y + 72, 9, 18 + car.boost * 12, "#ff4fd8");
+        }
+      }
+
+      function drawCoin(coin) {
+        px(coin.x - 6, coin.y - 6, 30, 30, "rgba(255, 212, 90, 0.14)");
+        px(coin.x, coin.y, 18, 18, "#ffd45a");
+        px(coin.x + 4, coin.y + 3, 10, 12, "#fff1a8");
+        px(coin.x + 8, coin.y + 5, 4, 8, "#8a5a32");
+      }
+
+      function drawRoad() {
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#126fc1");
+        sky.addColorStop(1, "#082c5c");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        for (let i = 0; i < 14; i += 1) {
+          const x = (i * 90 + roadOffset * 0.12) % (W + 100) - 50;
+          px(x, 70 + (i % 4) * 38, 54, 8, i % 2 ? "rgba(126, 252, 255, 0.18)" : "rgba(255, 212, 90, 0.14)");
+        }
+
+        poly([[250, 0], [710, 0], [850, H], [110, H]], "#151923");
+        poly([[270, 0], [690, 0], [816, H], [144, H]], "#2c3944");
+        for (let i = 0; i < lanes.length + 1; i += 1) {
+          const x = 246 + i * 110;
+          poly([[x, 0], [x + 10, 0], [x + 70, H], [x + 50, H]], i === 0 || i === lanes.length ? "#ffd45a" : "#dffeff");
+        }
+        for (let y = -80; y < H + 80; y += 84) {
+          const yy = (y + roadOffset) % (H + 84) - 84;
+          px(W / 2 - 8, yy, 16, 48, "#f8f5e8");
+          px(W / 2 - 118, yy + 22, 12, 32, "#f8f5e8");
+          px(W / 2 + 108, yy + 22, 12, 32, "#f8f5e8");
+        }
+      }
+
+      function draw() {
+        drawRoad();
+        for (const coin of coins) drawCoin(coin);
+        for (const other of traffic) drawCar(other.x, other.y, other.color);
+        drawCar(car.x, car.y, "#3ba7ff", true);
+        for (const particle of particles) px(particle.x, particle.y, 5, 5, particle.color);
+
+        ctx.textAlign = "center";
+        ctx.font = "34px Courier New";
+        ctx.fillStyle = "#f8f5e8";
+        ctx.fillText("CAR GAME // CODE 3456", W / 2, 44);
+        ctx.font = "16px Courier New";
+        ctx.fillStyle = "#ffd45a";
+        ctx.fillText("Left/Right or A/D to change lanes. Up/W or Boost to go fast.", W / 2, 72);
+
+        if (state === "crashed") {
+          px(0, 0, W, H, "rgba(7, 10, 13, 0.62)");
+          ctx.font = "52px Courier New";
+          ctx.fillStyle = "#f85f73";
+          ctx.fillText("CRASH!", W / 2, 240);
+          ctx.font = "24px Courier New";
+          ctx.fillStyle = "#f8f5e8";
+          ctx.fillText("Press R or Restart", W / 2, 288);
+        }
+      }
+
+      function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function setButton(id, key, value) {
+        const button = document.querySelector(id);
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          keys[key] = value;
+        });
+        button.addEventListener("pointerup", () => (keys[key] = false));
+        button.addEventListener("pointerleave", () => (keys[key] = false));
+        button.addEventListener("pointercancel", () => (keys[key] = false));
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = true;
+        if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = true;
+        if (event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") keys.boost = true;
+        if (event.code === "KeyR") reset();
+      });
+
+      window.addEventListener("keyup", (event) => {
+        if (event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Space") keys.boost = false;
+      });
+
+      document.querySelector("#left").addEventListener("click", () => laneChange(-1));
+      document.querySelector("#right").addEventListener("click", () => laneChange(1));
+      setButton("#boost", "boost", true);
+      document.querySelector("#restart").addEventListener("click", reset);
+      document.querySelector("#back").addEventListener("click", () => {
+        window.location.href = new URL("index.html", window.location.href).href;
+      });
+
+      reset();
+      loop();
+    </script>
+  </body>
+</html>

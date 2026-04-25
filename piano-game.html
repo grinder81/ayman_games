@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GIAM Piano Game</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background:
+          repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 2px, transparent 2px 10px),
+          #0a0f15;
+        color: #f8f5e8;
+        font-family: "Courier New", monospace;
+      }
+
+      .wrap {
+        width: min(100vw, 1040px);
+        padding: 14px;
+      }
+
+      .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      a {
+        border: 3px solid #05070a;
+        background: #2c3944;
+        color: #f8f5e8;
+        box-shadow: 0 4px 0 #05070a;
+        font: 700 16px/1 "Courier New", monospace;
+        padding: 10px 12px;
+        text-decoration: none;
+      }
+
+      canvas {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        display: block;
+        border: 5px solid #05070a;
+        background: #111820;
+        image-rendering: pixelated;
+        box-shadow: 0 8px 0 #05070a;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="top">
+        <strong>CODE GIAM: PIANO GAME</strong>
+        <a href="index.html">Back</a>
+      </section>
+      <canvas id="pianoGame" width="960" height="540" aria-label="GIAM piano game"></canvas>
+    </main>
+
+    <script>
+      const canvas = document.querySelector("#pianoGame");
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+
+      const W = canvas.width;
+      const H = canvas.height;
+      const hitLine = 388;
+      const keys = [
+        { key: "KeyA", label: "A", note: "C", freq: 261.63, x: 132, color: "#78e7ff" },
+        { key: "KeyS", label: "S", note: "D", freq: 293.66, x: 232, color: "#ff4fd8" },
+        { key: "KeyD", label: "D", note: "E", freq: 329.63, x: 332, color: "#ffd45a" },
+        { key: "KeyF", label: "F", note: "F", freq: 349.23, x: 432, color: "#7df08a" },
+        { key: "KeyG", label: "G", note: "G", freq: 392.0, x: 532, color: "#9b52d9" },
+        { key: "KeyH", label: "H", note: "A", freq: 440.0, x: 632, color: "#ff8c32" },
+        { key: "KeyJ", label: "J", note: "B", freq: 493.88, x: 732, color: "#f8f5e8" },
+      ];
+
+      let notes = [];
+      let score = 0;
+      let combo = 0;
+      let misses = 0;
+      let frame = 0;
+      let spawnTimer = 0;
+      let flashText = "TYPE A S D F G H J";
+      let flashUntil = 180;
+      let audio;
+
+      function px(x, y, w, h, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      }
+
+      function startAudio() {
+        if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      function playTone(freq) {
+        startAudio();
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        osc.type = "square";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, audio.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.18);
+        osc.connect(gain);
+        gain.connect(audio.destination);
+        osc.start();
+        osc.stop(audio.currentTime + 0.2);
+      }
+
+      function spawnNote() {
+        const lane = Math.floor(Math.random() * keys.length);
+        notes.push({
+          lane,
+          x: keys[lane].x,
+          y: -34,
+          speed: 2.8 + Math.random() * 1.1,
+          hit: false,
+        });
+      }
+
+      function hitNote(code) {
+        const lane = keys.findIndex((key) => key.key === code);
+        if (lane === -1) return;
+        playTone(keys[lane].freq);
+        const target = notes.find((note) => note.lane === lane && Math.abs(note.y - hitLine) < 42);
+        if (target) {
+          target.hit = true;
+          score += 100 + combo * 10;
+          combo += 1;
+          flashText = "PERFECT";
+          flashUntil = 42;
+        } else {
+          combo = 0;
+          misses += 1;
+          flashText = keys[lane].note;
+          flashUntil = 30;
+        }
+      }
+
+      function update() {
+        frame += 1;
+        spawnTimer -= 1;
+        if (spawnTimer <= 0) {
+          spawnNote();
+          spawnTimer = Math.max(22, 58 - Math.floor(score / 500));
+        }
+        for (const note of notes) {
+          note.y += note.speed;
+          if (!note.hit && note.y > hitLine + 58) {
+            note.hit = true;
+            combo = 0;
+            misses += 1;
+            flashText = "MISS";
+            flashUntil = 40;
+          }
+        }
+        notes = notes.filter((note) => note.y < H && !note.hit);
+        if (flashUntil > 0) flashUntil -= 1;
+      }
+
+      function drawStage() {
+        px(0, 0, W, H, "#111820");
+        for (let i = 0; i < 42; i += 1) {
+          const x = (i * 47 + frame * 0.6) % (W + 80) - 40;
+          const y = 48 + ((i * 83) % 255);
+          px(x, y, 14, 8, i % 2 ? "#1f3a3a" : "#263849");
+        }
+        px(0, 0, W, 72, "#1d2630");
+        px(0, hitLine + 34, W, 18, "#78e7ff");
+        px(0, hitLine + 50, W, 8, "#07111f");
+      }
+
+      function drawNotes() {
+        for (const note of notes) {
+          const lane = keys[note.lane];
+          px(lane.x - 28, note.y, 56, 26, lane.color);
+          px(lane.x - 18, note.y + 8, 36, 8, "#07111f");
+          ctx.textAlign = "center";
+          ctx.font = "14px Courier New";
+          ctx.fillStyle = "#f8f5e8";
+          ctx.fillText(lane.note, lane.x, note.y + 19);
+        }
+      }
+
+      function drawPiano() {
+        for (const lane of keys) {
+          px(lane.x - 42, 434, 84, 88, "#f8f5e8");
+          px(lane.x - 35, 441, 70, 66, "#dbe7ec");
+          px(lane.x - 15, 444, 30, 34, lane.color);
+          ctx.textAlign = "center";
+          ctx.font = "22px Courier New";
+          ctx.fillStyle = "#07111f";
+          ctx.fillText(lane.label, lane.x, 498);
+          ctx.font = "16px Courier New";
+          ctx.fillText(lane.note, lane.x, 462);
+        }
+        const blackOffsets = [182, 282, 482, 582, 682];
+        for (const x of blackOffsets) px(x - 22, 434, 44, 54, "#07111f");
+      }
+
+      function drawHud() {
+        ctx.textAlign = "left";
+        ctx.font = "22px Courier New";
+        ctx.fillStyle = "#f8f5e8";
+        ctx.fillText("GIAM PIANO", 24, 44);
+        ctx.fillStyle = "#ffd45a";
+        ctx.fillText(`SCORE ${score}`, 244, 44);
+        ctx.fillText(`COMBO ${combo}`, 488, 44);
+        ctx.fillText(`MISS ${misses}`, 734, 44);
+        if (flashUntil > 0) {
+          ctx.textAlign = "center";
+          ctx.font = "34px Courier New";
+          ctx.fillStyle = "#78e7ff";
+          ctx.fillText(flashText, W / 2, 132);
+        }
+      }
+
+      function draw() {
+        drawStage();
+        drawNotes();
+        drawPiano();
+        drawHud();
+      }
+
+      function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (event) => {
+        hitNote(event.code);
+      });
+
+      canvas.addEventListener("pointerdown", (event) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) / rect.width) * W;
+        const lane = keys.find((key) => Math.abs(key.x - x) < 44);
+        if (lane) hitNote(lane.key);
+      });
+
+      loop();
+    </script>
+  </body>
+</html>

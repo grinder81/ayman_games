@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixel Dash</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hud" aria-label="Game stats">
+        <div>
+          <span class="label">Score</span>
+          <strong id="score">0</strong>
+        </div>
+        <div>
+          <span class="label">Gems</span>
+          <strong id="gems">0</strong>
+        </div>
+        <div>
+          <span class="label">Dollar Bills</span>
+          <strong id="bills">0</strong>
+        </div>
+        <div>
+          <span class="label">Lives</span>
+          <strong id="lives">5</strong>
+        </div>
+        <div>
+          <span class="label">Area</span>
+          <strong id="level">1</strong>
+        </div>
+      </section>
+
+      <canvas id="game" width="960" height="540" aria-label="Pixel Dash game canvas"></canvas>
+
+      <section class="controls" aria-label="Controls">
+        <button id="left" type="button" aria-label="Move left">◀</button>
+        <button id="jump" type="button" aria-label="Jump">▲</button>
+        <button id="right" type="button" aria-label="Move right">▶</button>
+        <button id="restart" type="button">Restart</button>
+        <button id="shop" type="button">Shop</button>
+        <button id="vip" type="button">VIP</button>
+        <button id="create-player" type="button">Create a Player</button>
+        <button id="sound" type="button">Sound Off</button>
+        <button id="fullscreen" type="button">Full Screen</button>
+      </section>
+    </main>
+
+    <script src="game.js"></script>
+  </body>
+</html>
